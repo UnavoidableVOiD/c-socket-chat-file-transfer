@@ -17,7 +17,7 @@
 int sockfd;
 char client_name[50] = "anonymous";
 
-void receive_file(const char *sender, const char *filename, int filesize)
+void receive_file(const char *sender, const char *filename, int filesize, const char *first, int first_len)
 {
     mkdir("received_files", 0777);
 
@@ -49,7 +49,13 @@ void receive_file(const char *sender, const char *filename, int filesize)
 
     printf("Receiving file '%s' (%d bytes) from %s...\n", filename, filesize, sender);
 
-    int bytes_received = 0;
+    // the first file bytes often arrive in the same read as the header
+    int bytes_received = first_len > filesize ? filesize : first_len;
+    if (bytes_received > 0)
+        fwrite(first, 1, bytes_received, fp);
+    else
+        bytes_received = 0;
+
     char buffer[BUFFER_SIZE];
     while (bytes_received < filesize)
     {
@@ -88,7 +94,8 @@ void *receive_handler(void *arg)
 
             if (sscanf(buffer, "/recvfile %49s %255s %d", sender, filename, &filesize) == 3)
             {
-                receive_file(sender, filename, filesize);
+                char *body = memchr(buffer, '\n', n);
+                receive_file(sender, filename, filesize, body ? body + 1 : NULL, body ? n - (int)(body + 1 - buffer) : 0);
             }
             else
             {

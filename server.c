@@ -160,7 +160,14 @@ void *handle_client(void *arg)
                     snprintf(header, sizeof(header), "/recvfile %s %s %d\n", name, filename, filesize);
                     send(target_client->socket, header, strlen(header), 0);
 
-                    int bytes_forwarded = 0;
+                    // the first file bytes often arrive in the same read as the header
+                    char *body = memchr(buffer, '\n', n);
+                    int bytes_forwarded = body ? n - (int)(body + 1 - buffer) : 0;
+                    if (bytes_forwarded > filesize)
+                        bytes_forwarded = filesize;
+                    if (bytes_forwarded > 0)
+                        send(target_client->socket, body + 1, bytes_forwarded, 0);
+
                     char file_buffer[BUFFER_SIZE];
                     while (bytes_forwarded < filesize)
                     {
