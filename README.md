@@ -2,17 +2,17 @@
 
 ## Overview
 
-SocketTalk is a real-time chat and file-sharing system built using C and Unix sockets. It enables communication between multiple clients connected to a single server within a Local Area Network (LAN). The project demonstrates the use of TCP sockets, multithreading, `select()` for handling multiple connections, and custom message/file protocols.
+SocketTalk is a real-time chat and file-sharing system built using C and Unix sockets. It enables communication between multiple clients connected to a single server within a Local Area Network (LAN). The project demonstrates the use of TCP sockets, one thread per client with POSIX threads, a mutex-guarded client list, and custom message/file protocols.
 
 ---
 
 ## Features Implemented
 
-### 1. **Multi-Client Server with `select()`**
+### 1. **Multi-Client Server with Threads**
 
-* Server can handle up to 10 clients simultaneously.
-* Uses `select()` system call to monitor multiple sockets.
-* Maintains a list of connected clients and their custom names.
+* The server starts a new thread for each client that connects.
+* The client list holds up to 100 entries (`MAX_CLIENTS`) and is guarded by a mutex when clients are added or removed.
+* Display names must be unique.
 
 ### 2. **Client Features**
 
@@ -46,7 +46,7 @@ SocketTalk is a real-time chat and file-sharing system built using C and Unix so
 ### 6. **File Transfer**
 
 * Files are transferred in binary mode to preserve content.
-* Progress tracking shown during transfer.
+* The receiver reports when a transfer starts and whether the file arrived complete.
 
 ---
 
@@ -85,14 +85,14 @@ SocketTalk/
 ### Starting Server:
 
 ```bash
-gcc -o server server.c
+gcc -pthread -o server server.c
 ./server
 ```
 
 ### Starting Clients:
 
 ```bash
-gcc -o client client.c
+gcc -pthread -o client client.c
 ./client
 ```
 
@@ -110,6 +110,8 @@ gcc -o client client.c
 ## Limitations
 
 * No encryption or authentication implemented
+* The client connects to `127.0.0.1`; change the address in `client.c` to reach a server on another machine
+* The server does not yet refuse connections beyond 100 clients
 * Designed for use within a LAN only
 * Manual input parsing; no GUI
 
@@ -117,6 +119,6 @@ gcc -o client client.c
 
 ## Conclusion
 
-SocketTalk is a fully functional CLI-based LAN chatroom with private messaging and file sharing. It demonstrates the use of TCP sockets, `select()`-based server multiplexing, thread-based receiving on clients, and binary file transfers in a low-level language like C.
+SocketTalk is a fully functional CLI-based LAN chatroom with private messaging and file sharing. It demonstrates the use of TCP sockets, a thread-per-client server, a separate receiver thread on each client, and binary file transfers in a low-level language like C.
 
 This project provides a strong foundation for building more advanced chat or collaboration tools, including encryption, GUI, group chats, and remote connectivity in future iterations.
