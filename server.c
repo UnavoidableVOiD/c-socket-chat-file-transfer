@@ -82,8 +82,13 @@ void *handle_client(void *arg)
 
         if (strncmp(buffer, "/name ", 6) == 0)
         {
-            char new_name[50];
-            sscanf(buffer + 6, "%s", new_name);
+            char new_name[50] = "";
+            if (sscanf(buffer + 6, "%49s", new_name) != 1 || strchr(new_name, '/'))
+            {
+                char msg[] = " Names cannot be empty or contain '/'.\n";
+                send(client_sock, msg, strlen(msg), 0);
+                continue;
+            }
 
             pthread_mutex_lock(&clients_mutex);
             int name_exists = 0;
@@ -121,8 +126,8 @@ void *handle_client(void *arg)
         }
         else if (strncmp(buffer, "/msg ", 5) == 0)
         {
-            char target[50], *msg_body;
-            sscanf(buffer + 5, "%s", target);
+            char target[50] = "", *msg_body;
+            sscanf(buffer + 5, "%49s", target);
             msg_body = strchr(buffer + 5, ' ');
             if (msg_body)
             {
@@ -146,7 +151,7 @@ void *handle_client(void *arg)
             char target[50], filename[256];
             int filesize;
 
-            if (sscanf(buffer + 10, "%s %s %d", target, filename, &filesize) == 3)
+            if (sscanf(buffer + 10, "%49s %255s %d", target, filename, &filesize) == 3)
             {
                 Client *target_client = get_client_by_name(target);
                 if (target_client)
@@ -155,7 +160,14 @@ void *handle_client(void *arg)
                     snprintf(header, sizeof(header), "/recvfile %s %s %d\n", name, filename, filesize);
                     send(target_client->socket, header, strlen(header), 0);
 
-                    int bytes_forwarded = 0;
+                    // the first file bytes often arrive in the same read as the header
+                    char *body = memchr(buffer, '\n', n);
+                    int bytes_forwarded = body ? n - (int)(body + 1 - buffer) : 0;
+                    if (bytes_forwarded > filesize)
+                        bytes_forwarded = filesize;
+                    if (bytes_forwarded > 0)
+                        send(target_client->socket, body + 1, bytes_forwarded, 0);
+
                     char file_buffer[BUFFER_SIZE];
                     while (bytes_forwarded < filesize)
                     {
@@ -201,12 +213,13 @@ void *server_input_handler(void *arg)
 
         if (strncmp(input, "/kick ", 6) == 0)
         {
-            char target[50];
-            sscanf(input + 6, "%s", target);
+            char target[50] = "";
+            sscanf(input + 6, "%49s", target);
             Client *target_client = get_client_by_name(target);
             if (target_client)
             {
-                send(target_client->socket, "You have been kicked by the server.\n", 40, 0);
+                const char *kicked = "You have been kicked by the server.\n";
+                send(target_client->socket, kicked, strlen(kicked), 0);
                 printf("%s was kicked.\n", target);
                 remove_client(target_client->socket);
             }
@@ -221,7 +234,7 @@ void *server_input_handler(void *arg)
             pthread_mutex_lock(&clients_mutex);
             for (int i = 0; i < client_count; i++)
             {
-                send(clients[i].socket, "Server is shutting down.\n", 29, 0);
+                send(clients[i].socket, "Server is shutting down.\n", strlen("Server is shutting down.\n"), 0);
                 close(clients[i].socket);
             }
             client_count = 0;

@@ -17,12 +17,19 @@
 int sockfd;
 char client_name[50] = "anonymous";
 
-void receive_file(const char *sender, const char *filename, int filesize)
+void receive_file(const char *sender, const char *filename, int filesize, const char *first, int first_len)
 {
     mkdir("received_files", 0777);
 
     char base_name[256];
     snprintf(base_name, sizeof(base_name), "%s-%s-%s", sender, client_name, filename);
+
+    // a sender or filename must not be able to point outside received_files
+    for (char *p = base_name; *p; p++)
+    {
+        if (*p == '/')
+            *p = '_';
+    }
 
     char full_path[512];
     snprintf(full_path, sizeof(full_path), "received_files/%s", base_name);
@@ -42,7 +49,13 @@ void receive_file(const char *sender, const char *filename, int filesize)
 
     printf("Receiving file '%s' (%d bytes) from %s...\n", filename, filesize, sender);
 
-    int bytes_received = 0;
+    // the first file bytes often arrive in the same read as the header
+    int bytes_received = first_len > filesize ? filesize : first_len;
+    if (bytes_received > 0)
+        fwrite(first, 1, bytes_received, fp);
+    else
+        bytes_received = 0;
+
     char buffer[BUFFER_SIZE];
     while (bytes_received < filesize)
     {
@@ -79,9 +92,10 @@ void *receive_handler(void *arg)
             char sender[50], filename[256];
             int filesize;
 
-            if (sscanf(buffer, "/recvfile %s %s %d", sender, filename, &filesize) == 3)
+            if (sscanf(buffer, "/recvfile %49s %255s %d", sender, filename, &filesize) == 3)
             {
-                receive_file(sender, filename, filesize);
+                char *body = memchr(buffer, '\n', n);
+                receive_file(sender, filename, filesize, body ? body + 1 : NULL, body ? n - (int)(body + 1 - buffer) : 0);
             }
             else
             {
@@ -112,8 +126,9 @@ void send_file(const char *target, const char *filename)
     int filesize = ftell(fp);
     fseek(fp, 0, SEEK_SET);
 
+    const char *slash = strrchr(filename, '/');
     char header[BUFFER_SIZE];
-    snprintf(header, sizeof(header), "/sendfile %s %s %d\n", target, filename, filesize);
+    snprintf(header, sizeof(header), "/sendfile %s %s %d\n", target, slash ? slash + 1 : filename, filesize);
     send(sockfd, header, strlen(header), 0);
 
     char buffer[BUFFER_SIZE];
@@ -166,13 +181,13 @@ int main()
 
         if (strncmp(buffer, "/name ", 6) == 0)
         {
-            sscanf(buffer + 6, "%s", client_name);
+            sscanf(buffer + 6, "%49s", client_name);
             send(sockfd, buffer, strlen(buffer), 0);
         }
         else if (strncmp(buffer, "/sendfile ", 10) == 0)
         {
             char target[50], filename[256];
-            if (sscanf(buffer + 10, "%s %s", target, filename) == 2)
+            if (sscanf(buffer + 10, "%49s %255s", target, filename) == 2)
             {
                 send_file(target, filename);
             }
