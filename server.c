@@ -287,6 +287,15 @@ int main()
         }
 
         pthread_mutex_lock(&clients_mutex);
+        if (client_count >= MAX_CLIENTS)
+        {
+            pthread_mutex_unlock(&clients_mutex);
+            const char *full = "Server is full. Try again later.\n";
+            send(*client_sock, full, strlen(full), 0);
+            close(*client_sock);
+            free(client_sock);
+            continue;
+        }
         clients[client_count].socket = *client_sock;
         strcpy(clients[client_count].name, "anonymous");
         client_count++;

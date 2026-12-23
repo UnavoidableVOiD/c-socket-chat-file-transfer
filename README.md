@@ -11,7 +11,7 @@ SocketTalk is a real-time chat and file-sharing system built using C and Unix so
 ### 1. **Multi-Client Server with Threads**
 
 * The server starts a new thread for each client that connects.
-* The client list holds up to 100 entries (`MAX_CLIENTS`) and is guarded by a mutex when clients are added or removed.
+* The client list holds up to 100 entries (`MAX_CLIENTS`) and is guarded by a mutex when clients are added or removed. Connections beyond that are refused.
 * Display names must be unique.
 
 ### 2. **Client Features**
@@ -111,7 +111,6 @@ gcc -pthread -o client client.c
 
 * No encryption or authentication implemented
 * The client connects to `127.0.0.1`; change the address in `client.c` to reach a server on another machine
-* The server does not yet refuse connections beyond 100 clients
 * Designed for use within a LAN only
 * Manual input parsing; no GUI
 
